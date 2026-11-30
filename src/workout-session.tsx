@@ -20,7 +20,12 @@ export function WorkoutSession({ date, workouts, close }: { date: string; workou
   const savingRef = useRef(false);
   const loadSequence = useRef(0);
   const [receipt, setReceipt] = useState('');
+  const [finishError, setFinishError] = useState('');
+  const [finishing, setFinishing] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [targetCount,setTargetCount]=useState<number|null>(null);
+  const [extending,setExtending]=useState(false);
+  const [extendError,setExtendError]=useState('');
 
   function remember(next: SessionDraft) {
     draftRef.current = next;
@@ -36,7 +41,7 @@ export function WorkoutSession({ date, workouts, close }: { date: string; workou
     try { stored = readSessionDraft(window.localStorage.getItem(sessionStorageKey(date))); } catch { /* Saving still works without browser storage. */ }
     function load() {
     if (document.hidden || savingRef.current) return;
-    stored = draftRef.current.active && Object.keys(draftRef.current.exercises).length ? draftRef.current : stored;
+    stored = draftRef.current.active && (Object.keys(draftRef.current.exercises).length || draftRef.current.notes) ? draftRef.current : stored;
     const sequence = ++loadSequence.current;
     api<WorkoutSessionData>('workout-session', { date }).then(result => {
       if (!active || sequence !== loadSequence.current) return;
@@ -46,7 +51,7 @@ export function WorkoutSession({ date, workouts, close }: { date: string; workou
       const open = result.exercises.some(e => e.key === stored?.open) ? stored!.open
         : result.exercises.find(e => !e.saved)?.key ?? result.exercises[0]?.key ?? null;
       setData(result);
-      remember({ version: 1, active: true, open, exercises });
+      remember({ version: 1, active: true, open, exercises, notes: stored?.notes });
     }).catch(error => { if (active) setLoadError((error as Error).message); });
     }
     load();
@@ -106,20 +111,62 @@ export function WorkoutSession({ date, workouts, close }: { date: string; workou
   }
 
   function leave() { remember({ ...draftRef.current, active: false }); close(); }
+  async function extend() {
+    if(!data || savingRef.current || !targetCount || targetCount<=data.exercises.length)return;
+    savingRef.current=true;setExtending(true);setExtendError('');++loadSequence.current;
+    try {
+      const result=await api<{generating:boolean}>('extend-workout',{}, {exercise_count:targetCount});
+      if(result.generating)throw new Error('A workout is already being generated. Try again shortly.');
+      setReceipt('Extra exercises added. Your existing sets are kept.');
+      setTargetCount(null);
+      window.dispatchEvent(new Event('daily:updated'));
+    }catch(error){setExtendError(`${(error as Error).message} Your sets and draft are kept.`);}
+    finally {savingRef.current=false;setExtending(false);window.dispatchEvent(new Event('daily:refresh-session'));}
+  }
+  async function finish() {
+    if (savingRef.current) return;
+    const current = draftRef.current;
+    const note = current.notes?.trim();
+    if (!note) { leave(); return; }
+    if (Object.values(current.exercises).some(exercise => exercise.dirty)) {
+      setFinishError('Save your edited sets before applying workout notes.');
+      return;
+    }
+    ++loadSequence.current;
+    savingRef.current = true;
+    setFinishing(true);
+    setFinishError('');
+    try {
+      await api<{ saved: number }>('finish-workout', {}, { date, note });
+      remember({ ...current, active: false, notes: '' });
+      window.dispatchEvent(new Event('daily:updated'));
+      close();
+    } catch (error) {
+      setFinishError(`${(error as Error).message} Your notes are kept here.`);
+    } finally {
+      savingRef.current = false;
+      setFinishing(false);
+    }
+  }
   const count = data?.exercises.filter(exercise => !!exercise.saved).length ?? 0;
   return <section className="habit-workout-session" aria-labelledby="habit-session-heading">
     <div className="habit-session-heading"><div>
       <p className="daily-muted">{dateLabel(date, { weekday: 'short', day: 'numeric', month: 'short' })}</p>
       <h2 id="habit-session-heading">{data?.title ?? 'Workout'}</h2>
-    </div><button type="button" className="habit-session-link" disabled={!!saving} onClick={leave}>Back to plan</button></div>
+    </div><button type="button" className="habit-session-link" disabled={!!saving || finishing || extending} onClick={leave}>Back to plan</button></div>
     {loadError && <div role="alert" className="daily-error">{loadError} <button type="button" className="habit-session-link" onClick={() => setRetry(value => value + 1)}>Retry</button></div>}
     {!data && !loadError && <p className="daily-muted" role="status">Loading your exercises and previous sets…</p>}
     {storageError && <p className="daily-error" role="alert">{storageError}</p>}
     {data && <>
       <div className="habit-session-meta"><span>{[data.venue, data.minutes === null ? null : `${data.minutes} min`].filter(Boolean).join(' · ')}</span><span>{count} of {data.exercises.length} logged</span></div>
       <div className="habit-session-progress" aria-hidden="true">{data.exercises.map(exercise => <span key={exercise.key} data-saved={!!exercise.saved || undefined} />)}</div>
+      {data.kind==='lift' && data.exercises.length<12 && <div className="habit-session-extend">
+        <label className="habit-exercise-count">Total exercises<select aria-label="Total exercises in this workout" value={Math.max(targetCount??data.exercises.length,data.exercises.length)} disabled={!!saving || finishing || extending} onChange={event=>setTargetCount(Number(event.target.value))}>{Array.from({length:13-data.exercises.length},(_,i)=><option key={i+data.exercises.length} value={i+data.exercises.length}>{i+data.exercises.length}</option>)}</select></label>
+        <button type="button" className="daily-button" disabled={!!saving || finishing || extending || (targetCount??0)<=data.exercises.length} onClick={extend}>{extending?'Adding exercises…':targetCount && targetCount>data.exercises.length?`Add ${targetCount-data.exercises.length} ${targetCount-data.exercises.length===1?'exercise':'exercises'}`:'Add exercises'}</button>
+        {extendError && <p className="daily-error" role="alert">{extendError}</p>}
+      </div>}
       {!data.exercises.length && <p className="daily-muted">Generate a lifting plan to start logging exercises.</p>}
-      <div className="habit-session-exercises">{data.exercises.map((exercise, exerciseIndex) => {
+      <fieldset className="habit-session-exercises" disabled={finishing || extending} aria-label="Exercises">{data.exercises.map((exercise, exerciseIndex) => {
         const value = draft.exercises[exercise.key];
         if (!value) return null;
         const isOpen = draft.open === exercise.key;
@@ -171,10 +218,17 @@ export function WorkoutSession({ date, workouts, close }: { date: string; workou
             </button>
           </form>}
         </section>;
-      })}</div>
+      })}</fieldset>
       <p className="habit-session-receipt" role="status" aria-live="polite">{receipt}</p>
-      <div className="habit-session-footer"><span>Each exercise saves separately</span><button type="button" className="habit-session-link" disabled={!!saving} onClick={leave}>Finish session</button></div>
-
+      <div className="habit-session-notes">
+        <label htmlFor="habit-workout-notes">Workout notes</label>
+        <textarea id="habit-workout-notes" rows={4} maxLength={4000} value={draft.notes ?? ''} disabled={finishing || extending}
+          aria-describedby="habit-workout-notes-help" placeholder="Added chest flies, 26 kg × 10 × 2. Did decline press instead of chest press, same sets."
+          onChange={event => { remember({ ...draftRef.current, notes: event.target.value }); setFinishError(''); }} />
+        <p id="habit-workout-notes-help" className="daily-muted">Add anything you changed or did extra. AI updates the workout when you finish.</p>
+        {finishError && <p className="daily-error" role="alert">{finishError}</p>}
+      </div>
+      <div className="habit-session-footer"><span aria-live="polite">{finishing ? 'Applying workout notes…' : 'Each exercise saves separately'}</span><button type="button" className="habit-session-link" disabled={!!saving || finishing || extending} onClick={() => void finish()}>Finish session</button></div>
     </>}
   </section>;
 }

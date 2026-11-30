@@ -54,3 +54,7 @@
   .habit-workout-plan h3 { font-size: 1.25rem; }
 }
 @media (prefers-reduced-motion: reduce) { .habit-spinning { animation: none; } }
+.habit-exercise-count { display: flex; align-items: center; gap: .65rem; font-size: .8125rem; }
+.habit-exercise-count select { width: 5rem; min-height: 44px; }
+.habit-session-extend { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin: .75rem 0 1rem; }
+.habit-session-extend .daily-error { flex-basis: 100%; }

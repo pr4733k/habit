@@ -111,16 +111,22 @@ internal class DailyWidget : GlanceAppWidget() {
 private fun DailyWidgetContent(day: DailyCache.State) {
     val date = day.date
     val summary = day.summary
-    val large = LocalSize.current.height >= 320.dp
-    val compact = LocalSize.current.height < 184.dp || large
     val context = LocalContext.current
+    val active = appOrigin(context)?.let { WorkoutStore(context).active(it, date.toString()) } == true
+    if (active) {
+        Column(GlanceModifier.fillMaxSize().background(Color.White).cornerRadius(20.dp).padding(9.dp)) {
+            WorkoutWidget(GlanceModifier.fillMaxSize())
+        }
+        return
+    }
+    val compact = LocalSize.current.height < 210.dp
     val dayLink = Intent(context, MainActivity::class.java).putExtra("date", date.toString())
     val quickLog = Intent(context, QuickLogActivity::class.java)
     val waterSignIn = Intent(context, QuickLogActivity::class.java).putExtra("add_water", true)
     val waterAction = if (day.signedIn) actionRunCallback<AddWaterAction>() else actionStartActivity(waterSignIn)
     val pad = if (compact) 6.dp else 9.dp
     val gap = if (compact) 3.dp else 5.dp
-    Column(GlanceModifier.fillMaxSize().background(Color.White).cornerRadius(20.dp).padding(pad)) {
+    Column(GlanceModifier.fillMaxWidth().height(minOf(LocalSize.current.height, 210.dp)).background(Color.White).cornerRadius(20.dp).padding(pad)) {
         Row(
             GlanceModifier.fillMaxWidth().clickable(actionStartActivity(dayLink)),
             verticalAlignment = Alignment.CenterVertically,
@@ -130,7 +136,7 @@ private fun DailyWidgetContent(day: DailyCache.State) {
                 "Date ${date.dayOfMonth}, macro progress", GlanceModifier.size(dialSize))
             if (summary == null) {
                 Text(
-                    if (day.failed) "Daily is unavailable" else "Loading today…",
+                    if (day.failed) "Habit is unavailable" else "Loading today…",
                     modifier = GlanceModifier.padding(start = 8.dp),
                     style = TextStyle(color = ink, fontSize = 13.sp),
                     maxLines = 1,
@@ -188,7 +194,6 @@ private fun DailyWidgetContent(day: DailyCache.State) {
         val detail = when {
             day.failed && summary != null -> "Couldn’t refresh · Tap ↻"
             pending -> "Saved · Waiting for sync"
-            !compact -> summary?.latest?.joinToString(" · ")?.takeIf { it.isNotEmpty() }
             else -> null
         }
         if (detail != null && (!compact || LocalSize.current.height >= 141.dp)) {
@@ -196,18 +201,15 @@ private fun DailyWidgetContent(day: DailyCache.State) {
             Text(detail, modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity(dayLink)),
                 style = TextStyle(color = muted, fontSize = 11.sp), maxLines = 1)
         }
-        if (large) {
-            Spacer(GlanceModifier.height(12.dp))
-            WorkoutWidget(GlanceModifier.defaultWeight())
-        } else {
-            Spacer(GlanceModifier.defaultWeight())
-            Box(GlanceModifier.fillMaxWidth().height(32.dp).clickable(actionStartActivity(Intent(context, MainActivity::class.java).putExtra("workout", true))), contentAlignment = Alignment.CenterStart) {
-                Text("Open workout →", style = TextStyle(color = ink, fontSize = 12.sp))
-            }
-        }
+        Spacer(GlanceModifier.defaultWeight())
         Spacer(GlanceModifier.height(gap))
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val buttonHeight = if (compact) 30.dp else 36.dp
+            Box(GlanceModifier.defaultWeight().height(buttonHeight).cornerRadius(9.dp)
+                .background(Color(0xFFF4F0FA)).clickable(actionStartActivity(Intent(context, MainActivity::class.java).putExtra("workout", true))), contentAlignment = Alignment.Center) {
+                Text("Workout", style = TextStyle(color = ink, fontSize = 12.sp, fontWeight = FontWeight.Medium))
+            }
+            Spacer(GlanceModifier.size(4.dp))
             Box(GlanceModifier.defaultWeight().height(buttonHeight).cornerRadius(9.dp)
                 .background(Color(0xFFEAF1FF)).clickable(actionStartActivity(quickLog)), contentAlignment = Alignment.Center) {
                 Text("Add a note",

@@ -57,3 +57,7 @@ CREATE TABLE IF NOT EXISTS daily_saved_foods (
   template TEXT NOT NULL,
   created_at VARCHAR(26) NOT NULL
 );
+CREATE TABLE IF NOT EXISTS daily_exercise_muscles (
+  exercise_key VARCHAR(200) PRIMARY KEY,
+  muscles TEXT NOT NULL
+);

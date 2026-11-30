@@ -10,10 +10,10 @@ export type SessionExercise = {
   previous: { date: string; name: string; groups: SetGroup[]; complete: boolean; details: string | null } | null;
   saved: ExerciseEntry | null;
 };
-export type WorkoutSessionData = { date: string; title: string; venue: string | null; minutes: number | null; exercises: SessionExercise[] };
+export type WorkoutSessionData = { date: string; title: string; venue: string | null; minutes: number | null; kind?: 'lift'|'run'|'rest'|null; exercises: SessionExercise[] };
 export type DraftGroup = { weight: string; reps: string; sets: string; weight_unit: 'kg' | 'lb'; weight_basis: WeightBasis };
 export type ExerciseDraft = { groups: DraftGroup[]; revision: number | null; dirty: boolean };
-export type SessionDraft = { version: 1; active: boolean; open: string | null; exercises: Record<string, ExerciseDraft> };
+export type SessionDraft = { version: 1; active: boolean; open: string | null; exercises: Record<string, ExerciseDraft>; notes?: string };
 
 const basisLabels: Record<Exclude<WeightBasis, null>, string> = {
   total: 'total', per_dumbbell: 'per dumbbell', per_side: 'per side', bodyweight: 'Bodyweight', assistance: 'assistance', added_weight: 'added weight',
@@ -59,6 +59,7 @@ export function readSessionDraft(value: string | null): SessionDraft | null {
   try {
     const data = JSON.parse(value) as SessionDraft;
     if (data.version !== 1 || typeof data.active !== 'boolean' || !data.exercises || typeof data.exercises !== 'object'
+      || (data.notes !== undefined && (typeof data.notes !== 'string' || data.notes.length > 4000))
       || (data.open !== null && typeof data.open !== 'string') || Object.keys(data.exercises).length > 100) return null;
     for (const draft of Object.values(data.exercises)) {
       if (!draft || typeof draft.dirty !== 'boolean' || !(draft.revision === null || Number.isInteger(draft.revision) && draft.revision > 0)

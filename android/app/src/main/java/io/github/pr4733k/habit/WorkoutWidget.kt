@@ -60,9 +60,28 @@ internal fun WorkoutWidget(modifier: GlanceModifier) {
     val items = session?.optJSONArray("exercises").objects()
     val pending = origin?.let { store.items(it, date) }.orEmpty()
     val active = origin?.let { store.active(it, date) } == true
+    val compact = LocalSize.current.height < 320.dp
     val remaining = items.filter { it.optJSONObject("saved") == null && pending.none { p -> p.optString("key") == it.optString("key") } }
     val current = remaining.firstOrNull()
     val openWorkout = Intent(context, MainActivity::class.java).putExtra("workout", true)
+    if (LocalSize.current.height < 210.dp && active) {
+        Column(modifier.fillMaxSize()) {
+            Row(GlanceModifier.fillMaxWidth().clickable(actionStartActivity(openWorkout)), verticalAlignment = Alignment.CenterVertically) {
+                Text("Workout", GlanceModifier.defaultWeight(), TextStyle(color = textInk, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                Text("${items.count { it.optJSONObject("saved") != null }}/${items.size}", style = TextStyle(color = textMuted, fontSize = 11.sp))
+            }
+            Spacer(GlanceModifier.height(5.dp))
+            Text(current?.optString("name") ?: if (items.isEmpty()) "Open your workout" else "All exercises logged", style = TextStyle(color = textInk, fontSize = 14.sp), maxLines = 1)
+            if (LocalSize.current.height >= 160.dp && pending.isNotEmpty()) Text("${pending.size} sets waiting to save", style = TextStyle(color = purpleInk, fontSize = 10.sp), maxLines = 1)
+            Spacer(GlanceModifier.defaultWeight())
+            Row(GlanceModifier.fillMaxWidth()) {
+                WidgetButton(if (current != null) "Edit sets" else "Open workout", actionStartActivity(current?.let { editorIntent(context,date,it.getString("key")) } ?: openWorkout),GlanceModifier.defaultWeight())
+                Spacer(GlanceModifier.width(5.dp))
+                WidgetButton("Finish",actionRunCallback<FinishWidgetWorkout>(),GlanceModifier.defaultWeight())
+            }
+        }
+        return
+    }
     Column(modifier.fillMaxWidth()) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (active) "Workout" else "Today’s workout", GlanceModifier.defaultWeight(), TextStyle(color = textInk, fontSize = 17.sp, fontWeight = FontWeight.Bold), maxLines = 1)
@@ -83,10 +102,10 @@ internal fun WorkoutWidget(modifier: GlanceModifier) {
                 Column(GlanceModifier.fillMaxWidth().background(Color(0xFFF6F2FC)).cornerRadius(12.dp).padding(10.dp)) {
                     Text(current.getString("name"), style = TextStyle(color = textInk, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 2)
                     val groups = exerciseGroups(current)
-                    groups.objects().take(3).forEach { Text(groupText(it), style = TextStyle(color = textMuted, fontSize = 12.sp), maxLines = 1) }
+                    groups.objects().take(if (compact) 1 else 3).forEach { Text(groupText(it), style = TextStyle(color = textMuted, fontSize = 12.sp), maxLines = 1) }
                     val source = current.optJSONObject("previous")?.stringOrNull("date")
-                    if (source != null) Text("Last logged · $source", style = TextStyle(color = textMuted, fontSize = 10.sp), maxLines = 1)
-                    current.stringOrNull("progression")?.let { Text(it, style = TextStyle(color = purpleInk, fontSize = 11.sp), maxLines = 2) }
+                    if (source != null && !compact) Text("Last logged · $source", style = TextStyle(color = textMuted, fontSize = 10.sp), maxLines = 1)
+                    if (!compact) current.stringOrNull("progression")?.let { Text(it, style = TextStyle(color = purpleInk, fontSize = 11.sp), maxLines = 2) }
                     Spacer(GlanceModifier.height(8.dp))
                     Row(GlanceModifier.fillMaxWidth()) {
                         if (validGroups(groups) && groups.length() <= 3 && current.optJSONObject("previous")?.optBoolean("complete") == true) {
@@ -98,7 +117,7 @@ internal fun WorkoutWidget(modifier: GlanceModifier) {
                 }
                 Spacer(GlanceModifier.height(7.dp))
             }
-            LazyColumn(GlanceModifier.defaultWeight().fillMaxWidth()) {
+            if (!compact) LazyColumn(GlanceModifier.defaultWeight().fillMaxWidth()) {
                 items(items.size) { index ->
                     val exercise = items[index]; val key = exercise.getString("key")
                     val queue = pending.firstOrNull { it.optString("key") == key }
@@ -109,6 +128,7 @@ internal fun WorkoutWidget(modifier: GlanceModifier) {
                     }
                 }
             }
+            if (compact) Spacer(GlanceModifier.defaultWeight())
             Spacer(GlanceModifier.height(6.dp))
             if (active) WidgetButton("Finish session", actionRunCallback<FinishWidgetWorkout>())
             else WidgetButton(if (items.any { it.optJSONObject("saved") != null }) "Resume workout →" else "Start workout →", actionStartActivity(openWorkout.putExtra("start", true)))

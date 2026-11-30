@@ -5,6 +5,7 @@ declare(strict_types=1);
 final class DailyInput extends RuntimeException {}
 require __DIR__ . '/_result.php';
 require_once __DIR__ . '/_training.php';
+require_once __DIR__ . '/_muscles.php';
 require __DIR__ . '/_coach.php';
 
 const DAILY_START_DATE = '0001-01-01';
@@ -341,6 +342,7 @@ function dailySnapshot(PDO $db, string $date): array
     foreach (run($db, 'SELECT summary FROM daily_runs WHERE log_date = ? ORDER BY activity_id', [$date]) as $activity) {
         $day['workouts'][] = json_decode($activity['summary'], true, 32, JSON_THROW_ON_ERROR);
     }
+    $day['workouts']=dailyApplyMuscles($day['workouts'],dailyMuscleCache($db));
     return $day;
 }
 

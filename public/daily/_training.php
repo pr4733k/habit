@@ -40,6 +40,7 @@ function dailyTrainingExtras(array $item): array
         if (isset($item[$key])) $extra[$key] = dailyNumber($item[$key], $max);
     }
     if (isset($item['sets'])) $extra['sets'] = dailyItems($item['sets'], 'dailyTrainingSet', 100);
+    if (isset($item['muscles'])) $extra['muscles'] = dailyMuscleList($item['muscles']);
     if (isset($item['status'])) dailyChoice($item['status'], ['completed']);
     return $extra;
 }

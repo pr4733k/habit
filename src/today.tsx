@@ -15,7 +15,7 @@ type Plan = {
 };
 type PlanData = { plan: Plan | null; generatedAt: string | null; generating: boolean };
 type TodayData = PlanData & { day: { date: string } };
-type WorkoutInputs = { focus: string; soreness: string; tomorrow_plan: string; effort: 'light' | 'regular' | 'intense' };
+type WorkoutInputs = { focus: string; soreness: string; tomorrow_plan: string; effort: 'light' | 'regular' | 'intense'; exercise_count: number };
 
 // Keep old bookmarks working while Daily owns the workout interface.
 export function TodayRedirect() {
@@ -31,7 +31,7 @@ export function WorkoutPlanner({ active, workouts, onLoggingChange }: { active: 
   const [error, setError] = useState('');
   const [planError, setPlanError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [inputs, setInputs] = useState<WorkoutInputs>({ focus: '', soreness: '', tomorrow_plan: '', effort: 'regular' });
+  const [inputs, setInputs] = useState<WorkoutInputs>({ focus: '', soreness: '', tomorrow_plan: '', effort: 'regular',exercise_count:5 });
 
   useEffect(() => {
     if (!active || busy) return;
@@ -50,6 +50,9 @@ export function WorkoutPlanner({ active, workouts, onLoggingChange }: { active: 
   }, [active, busy]);
 
   const date = data?.day.date;
+  useEffect(()=>{
+    if(data?.plan?.kind==='lift')setInputs(previous=>({...previous,exercise_count:data.plan!.exercises.length}));
+  },[data?.generatedAt]);
   useEffect(() => {
     if (!date) return;
     try { setLogging(readSessionDraft(window.localStorage.getItem(sessionStorageKey(date)))?.active === true); } catch { /* Browser storage is optional. */ }
@@ -108,8 +111,9 @@ export function WorkoutPlanner({ active, workouts, onLoggingChange }: { active: 
             onChange={() => setInputs(previous => ({ ...previous, effort }))} />
           <span>{effort === 'light' ? 'Light' : effort === 'intense' ? 'Intense' : 'Regular'}</span>
         </label>)}</div>
-        <p className="daily-muted">{inputs.effort === 'light' ? 'Around 3 exercises, easier sets.' : inputs.effort === 'intense' ? 'Aim for 5–6 exercises, with more volume.' : 'Around 4–5 exercises, steady effort.'}</p>
+        <p className="daily-muted">{inputs.effort === 'light' ? 'Easier sets and less volume.' : inputs.effort === 'intense' ? 'More working volume, adjusted to recovery.' : 'Steady effort and volume.'}</p>
       </fieldset>
+      <label className="habit-exercise-count">Exercises<select aria-label="Number of exercises" value={inputs.exercise_count} disabled={generating} onChange={event=>setInputs(previous=>({...previous,exercise_count:Number(event.target.value)}))}>{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></label>
       <div className="habit-plan-actions"><button type="submit" className="daily-button daily-primary" disabled={generating}>
         {generating && <LoaderCircle className="habit-spinning" aria-hidden="true" />}{generating ? 'Generating…' : plan ? 'Regenerate workout' : 'Generate workout'}
       </button></div>

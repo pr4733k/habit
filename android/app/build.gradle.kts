@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.pr4733k.habit"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.4.0"
     }
 
     buildFeatures { compose = true }

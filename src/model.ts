@@ -12,6 +12,7 @@ export type Workout = {
   name: string;
   details: string | null;
   source?: 'garmin';
+  muscles?: string[];
   distance_m?: number | null;
   duration_s?: number | null;
   pace_s_per_km?: number | null;

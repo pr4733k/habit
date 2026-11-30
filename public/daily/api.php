@@ -4,9 +4,11 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 require_once __DIR__ . '/_store.php';
+require_once __DIR__ . '/_muscles.php';
 require_once __DIR__ . '/_ai.php';
 require_once __DIR__ . '/_workout-plan.php';
 require_once __DIR__ . '/_exercise-log.php';
+require_once __DIR__ . '/_workout-changes.php';
 require_once __DIR__ . '/_food-tools.php';
 require_once __DIR__ . '/_repeat-foods.php';
 require_once __DIR__ . '/_garmin.php';
@@ -85,18 +87,29 @@ try {
             if ($date < DAILY_START_DATE || $date > $today) throw new DailyInput('Select a date within the tracking period.');
             respond(dailyWorkoutSession($db, $date));
         case 'POST save-exercise':
-            respond(['entry' => dailySaveExercise($db, body(), $today)]);
+            $entry=dailySaveExercise($db,body(),$today);
+            if(session_status()===PHP_SESSION_ACTIVE)session_write_close();
+            try {$cache=dailyResolveMuscles($db,$config,[$entry['workout']]);$entry['workout']=dailyApplyMuscles([$entry['workout']],$cache)[0];}
+            catch(Throwable $e){error_log('Daily muscle mapping unavailable ('.get_class($e).')');}
+            respond(['entry'=>$entry]);
+        case 'POST finish-workout':
+            if (dailyProcessor($config) !== 'openrouter') respond(['error' => 'Enable OpenRouter to apply workout changes.'], 409);
+            $input = body();
+            if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+            respond(dailyFinishWorkout($db, $config, $input, $today));
         case 'GET today':
             $day = dailySnapshot($db, $today);
             unset($day['pending']);
             respond(['day' => $day] + dailyReadPlan($db, $today));
+        case 'POST extend-workout':
         case 'POST generate-workout':
             if (dailyProcessor($config) !== 'openrouter') respond(['error' => 'Enable OpenRouter to generate a workout.'], 409);
             $data = body();
             if (isset($data['regenerate']) && !is_bool($data['regenerate'])) throw new DailyInput('Invalid generation request.');
-            $inputs = dailyWorkoutInputs($data['inputs'] ?? null);
+            $extending=$action==='extend-workout';
+            $inputs = dailyWorkoutInputs($extending?['exercise_count'=>$data['exercise_count']??null]:($data['inputs']??null));
             if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
-            respond(dailyGeneratePlan($db, $config, new DateTimeImmutable('now', new DateTimeZone($config['timezone'])), $data['regenerate'] ?? false, null, $inputs));
+            respond(dailyGeneratePlan($db, $config, new DateTimeImmutable('now', new DateTimeZone($config['timezone'])), $extending || ($data['regenerate'] ?? false), null, $inputs,$extending));
         case 'POST retry-note':
             if (dailyProcessor($config) !== 'openrouter') respond(['error' => 'Hosted processing is not enabled.'], 409);
             $note = getNote($db, noteId(body()['id'] ?? null));
@@ -195,9 +208,11 @@ try {
             $rows = run($db, 'SELECT log_date, parsed FROM daily_notes WHERE log_date >= ? AND log_date < ?
                 AND parsed IS NOT NULL ORDER BY log_date, created_at, id', $range)->fetchAll();
             $entries = [];
+            $muscleCache=dailyMuscleCache($db);
             $fields = array_flip(['meals', 'workouts', 'water', 'alcohol', 'study']);
             foreach ($rows as $row) {
                 $parsed = array_intersect_key(json_decode($row['parsed'], true, 32, JSON_THROW_ON_ERROR), $fields);
+                $parsed['workouts']=dailyApplyMuscles($parsed['workouts']??[],$muscleCache);
                 if (array_filter($parsed)) {
                     $entries[] = ['date' => $row['log_date'], 'parsed' => $parsed];
                 }
