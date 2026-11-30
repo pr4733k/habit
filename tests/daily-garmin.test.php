@@ -19,7 +19,9 @@ $unknown=dailyGarminRun(array_replace($activity,['averageHR'=>null,'averageSpeed
 check($unknown['avg_hr_bpm']===null && $unknown['pace_s_per_km']===null,'Missing measurements remain unknown');
 check(dailyGarminRun(array_replace($activity,['activityType'=>['typeKey'=>'cycling','parentTypeId'=>2]]),$today)===null,'Non-running activities are excluded');
 check(dailyGarminRun(array_replace($activity,['startTimeLocal'=>'2026-11-28 08:00:00']),$today)===null,'Future dates are excluded');
-check(dailyGarminRun(array_replace($activity,['startTimeLocal'=>'2026-10-01 08:00:00']),$today)===null,'Dates before tracking are excluded');
+$beforeStart=(new DateTimeImmutable(DAILY_START_DATE))->modify('-1 day')->format('Y-m-d');
+if($beforeStart>='0001-01-01')check(dailyGarminRun(array_replace($activity,['startTimeLocal'=>$beforeStart.' 08:00:00']),$today)===null,'Dates before tracking are excluded');
+else rejects(fn()=>dailyGarminRun(array_replace($activity,['startTimeLocal'=>$beforeStart.' 08:00:00']),$today),'Dates before the supported calendar are rejected');
 rejects(fn()=>dailyGarminRun(array_replace($activity,['activityId'=>'invalid']),$today),'Invalid IDs are rejected');
 rejects(fn()=>dailyGarminRun(array_replace($activity,['startTimeLocal'=>'not a date']),$today),'Invalid dates are rejected');
 rejects(fn()=>dailyGarminRun(array_replace($activity,['distance'=>-1]),$today),'Invalid measurements are rejected');
